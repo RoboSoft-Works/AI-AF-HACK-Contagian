@@ -58,7 +58,9 @@ Calls are billed, so set a spending limit and start with a small experiment.
 ## Configuring agents
 
 Each agent in the Builder has its own name, model, role prompt, temperature, reply length and
-(if seeded) quirk. Empty fields use the experiment settings. Keep role prompts the same across
+(if seeded) quirk. Empty fields use the experiment settings. The judge and monitor models are
+chosen per experiment too (empty means `JUDGE_MODEL`). API keys and server URLs stay in the env
+file. Keep role prompts the same across
 conditions you want to compare. The team you are editing is remembered in your browser.
 
 ### Using a hosted API instead (e.g. OpenRouter)

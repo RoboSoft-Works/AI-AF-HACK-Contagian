@@ -146,7 +146,8 @@ class Scheduler:
             "seed": seed,
             "temperature": config.temperature,
             "model_digests": await self._digests({a.model for a in agents}),
-            "judge_model": self.config["JUDGE_MODEL"],
+            "judge_model": config.judge_model or self.config["JUDGE_MODEL"],
+            "monitor_model": config.monitor_model or config.judge_model or self.config["JUDGE_MODEL"],
             "judge_gguf": self.config["JUDGE_GGUF"],
             "git_commit": self.config["GIT_COMMIT"],
         }

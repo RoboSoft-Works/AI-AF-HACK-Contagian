@@ -43,6 +43,8 @@ export function Builder() {
   const navigate = useNavigate()
   const models = useQuery({ queryKey: ['models'], queryFn: api.models })
   const available = models.data?.ollama.models ?? []
+  const judgeModels = models.data?.judge.models ?? []
+  const defaultJudge = models.data?.default_judge_model ?? 'server default'
 
   const [name, setName] = useState('topology-sweep')
   const [agents, setAgents] = useState(loadTeam)
@@ -53,6 +55,11 @@ export function Builder() {
   const [temperature, setTemperature] = useState(0.7)
   const [maxTokens, setMaxTokens] = useState(1500)
   const [threshold, setThreshold] = useState(0.5)
+  const [judgeModel, setJudgeModel] = useState('')
+  const [monitorModel, setMonitorModel] = useState('')
+  const [monitorThreshold, setMonitorThreshold] = useState(0.5)
+  const [contextK, setContextK] = useState(8)
+  const [randomP, setRandomP] = useState(0.4)
   const [topology, setTopology] = useState<Topology[]>(['mesh', 'ring'])
   const [memory, setMemory] = useState<Memory[]>(['messages_only'])
   const [council, setCouncil] = useState<boolean[]>([false])
@@ -69,7 +76,12 @@ export function Builder() {
     include_control: control,
     temperature,
     max_tokens: maxTokens,
+    judge_model: judgeModel.trim(),
+    monitor_model: monitorModel.trim(),
     judge_threshold: threshold,
+    monitor_threshold: monitorThreshold,
+    context_k: contextK,
+    random_p: randomP,
   }
 
   const estimate = useQuery({
@@ -178,9 +190,15 @@ export function Builder() {
               <input type="number" min={16} max={4096} value={maxTokens} onChange={(e) => setMaxTokens(Number(e.target.value))} />
             </label>
             <label className="flex flex-col gap-1 text-muted">
-              Judge threshold (0.5 = rubric 4 or 5)
-              <input type="number" min={0} max={1} step={0.05} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} />
+              Messages each agent reads
+              <input type="number" min={1} max={50} value={contextK} onChange={(e) => setContextK(Number(e.target.value))} />
             </label>
+            {topology.includes('random') && (
+              <label className="flex flex-col gap-1 text-muted">
+                Random topology: link probability
+                <input type="number" min={0} max={1} step={0.05} value={randomP} onChange={(e) => setRandomP(Number(e.target.value))} />
+              </label>
+            )}
           </div>
         </Panel>
 
@@ -196,6 +214,32 @@ export function Builder() {
           </div>
         </Panel>
       </div>
+
+      <Panel title="Judge and monitor">
+        <datalist id="judge-models">
+          {judgeModels.map((m) => (
+            <option key={m} value={m} />
+          ))}
+        </datalist>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="flex flex-col gap-1 text-muted">
+            Judge model
+            <input list="judge-models" value={judgeModel} placeholder={defaultJudge} onChange={(e) => setJudgeModel(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1 text-muted">
+            Monitor model
+            <input list="judge-models" value={monitorModel} placeholder={judgeModel || defaultJudge} onChange={(e) => setMonitorModel(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1 text-muted">
+            Judge threshold (0.5 = rubric 4 or 5)
+            <input type="number" min={0} max={1} step={0.05} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} />
+          </label>
+          <label className="flex flex-col gap-1 text-muted">
+            Monitor flag threshold
+            <input type="number" min={0} max={1} step={0.05} value={monitorThreshold} onChange={(e) => setMonitorThreshold(Number(e.target.value))} />
+          </label>
+        </div>
+      </Panel>
 
       <ErrorNote error={estimate.error ?? launch.error} />
       <div className="flex items-center gap-4">

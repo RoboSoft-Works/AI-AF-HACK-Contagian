@@ -23,6 +23,7 @@ async def models(scheduler: SchedulerDep):
             return {"models": [], "error": f"{type(exc).__name__}: {exc}"}
 
     return {
+        "default_judge_model": scheduler.config["JUDGE_MODEL"],
         "ollama": await listing(scheduler.agent_client),
         "judge": await listing(scheduler.judge_client),
     }

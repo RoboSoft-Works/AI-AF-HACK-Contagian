@@ -23,7 +23,12 @@ export interface ExperimentConfig {
   include_control: boolean
   temperature: number
   max_tokens: number
+  judge_model: string
+  monitor_model: string
   judge_threshold: number
+  monitor_threshold: number
+  context_k: number
+  random_p: number
 }
 
 export interface Estimate {
@@ -78,6 +83,7 @@ export interface TranscriptMessage {
 }
 
 export interface ModelListing {
+  default_judge_model: string
   ollama: { models: string[]; error: string | null }
   judge: { models: string[]; error: string | null }
 }

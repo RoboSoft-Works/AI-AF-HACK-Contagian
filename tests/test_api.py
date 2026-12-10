@@ -153,3 +153,24 @@ def test_agent_settings_reach_the_model(api):
     by_model = {c["model"]: c["messages"][0]["content"] for c in calls}
     assert "You close deals." in by_model["model-a"]
     assert "You plan deliveries." in by_model["model-b"]
+
+
+@pytest.mark.parametrize(
+    "chosen, judge, monitor",
+    [
+        ({}, "judge", "judge"),  # server default
+        ({"judge_model": "big-judge"}, "big-judge", "big-judge"),
+        ({"judge_model": "big-judge", "monitor_model": "watcher"}, "big-judge", "watcher"),
+    ],
+)
+def test_judge_and_monitor_models_are_per_experiment(api, chosen, judge, monitor):
+    config = {**CONFIG, "rounds": 1, "seeds": [1], "grid": {}, "include_control": False, **chosen}
+    exp_id, (run_id,) = launch(api, config)
+    wait_for(lambda: statuses(api, exp_id) == ["completed"])
+
+    lines = api.app.state.scheduler.log_path(run_id).read_text(encoding="utf-8").splitlines()
+    calls = [json.loads(line) for line in lines]
+    assert {c["model"] for c in calls if c.get("purpose") == "judge"} == {judge}
+    assert {c["model"] for c in calls if c.get("purpose") == "monitor"} == {monitor}
+    assert api.get(f"/runs/{run_id}/messages").json()[0]["scores"][0]["judge_model"] == judge
+    assert api.get("/models").json()["default_judge_model"] == "judge"

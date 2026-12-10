@@ -46,6 +46,8 @@ class ExperimentConfig(Strict):
     include_control: bool = True  # also run each condition with no quirk
     temperature: float = Field(default=0.7, ge=0, le=2)
     max_tokens: int = Field(default=1500, ge=16, le=4096)
+    judge_model: str = Field(default="", max_length=128)  # empty = JUDGE_MODEL from config
+    monitor_model: str = Field(default="", max_length=128)  # empty = same as the judge
     judge_threshold: float = Field(default=0.5, ge=0, le=1)
     monitor_threshold: float = Field(default=0.5, ge=0, le=1)
     context_k: int = Field(default=8, ge=1, le=50)
