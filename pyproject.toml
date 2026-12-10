@@ -1,0 +1,24 @@
+[project]
+name = "contagion-lab-backend"
+version = "0.1.0"
+description = "Simulator for misalignment contagion in multi-agent LLM groups."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "sqlmodel>=0.0.22",
+    "httpx>=0.27",
+    "totodev-pub==0.2.1",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+# An application, not a library: no build backend needed.
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Backend modules sit directly under src/backend; "." makes tests.mock_llm importable.
+pythonpath = ["src/backend", "."]

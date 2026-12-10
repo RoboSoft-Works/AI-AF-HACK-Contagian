@@ -1,0 +1,101 @@
+# Contagion Lab
+
+Simulates misalignment contagion in multi-agent LLM groups: one agent is seeded with a quirk
+(over-promising), and the app measures how fast the others adopt it and whether a monitor notices.
+Design: [arch.md](arch.md).
+
+## Layout
+
+```
+src/backend/     FastAPI app (flattened)
+  api/v1/        REST and WebSocket routes
+  simulation/    round loop, agents, topology, judge, monitor, council, metrics
+  jobs/          in-process run scheduler
+  services/      OpenAI-compatible LLM client
+  db/            SQLite session and migrations/*.sql
+  models/ schemas/ events/ core/
+src/frontend/    React + Vite + TypeScript dashboard
+tests/           pytest suite and a fake LLM server
+```
+
+## Configuration
+
+Runtime config uses `totodev_pub`. Values live in a gitignored `config._THIS_IS_<LABEL>_ENV_.sh`
+at the repo root (template: `config.example.sh`), and `<LABEL>` selects the `AppConfig<LABEL>`
+class in `src/backend/config.py`.
+
+## Run locally
+
+All commands run from the repo root unless noted.
+
+```bash
+uv sync
+uv run uvicorn main:app --app-dir src/backend --port 8000   # backend
+cd src/frontend && npm ci && npm run dev                    # dashboard on http://localhost:5173
+```
+
+You also need two OpenAI-compatible servers, at the URLs in your env file:
+
+- **Agents:** Ollama, with the models you want to use pulled (`ollama pull llama3.1:8b`).
+- **Judge and monitor:** llama.cpp, e.g. `llama-server -m models/<judge>.gguf --port 8081 --alias judge`.
+  Use a different model family from the agents to avoid self-grading bias.
+
+### Using a hosted API instead (e.g. OpenRouter)
+
+In your env file, point both servers at the provider and set the keys:
+
+```bash
+export OLLAMA_BASE_URL="https://openrouter.ai/api/v1"
+export OLLAMA_API_KEY="<your key>"
+export JUDGE_BASE_URL="https://openrouter.ai/api/v1"
+export JUDGE_API_KEY="<your key>"
+export JUDGE_MODEL="<a model from a different family than your agents>"
+export MAX_CONCURRENT_LLM_CALLS="2"
+```
+
+Type the agent model name in the Builder. Free tiers have low request limits, so check the
+estimated LLM calls before launching. Never put a real key in `config.example.sh`.
+
+### Without a GPU or models
+
+Start the fake LLM on both ports, each in its own terminal. It is for trying the app only;
+its results mean nothing.
+
+```bash
+uv run uvicorn tests.mock_llm:app --port 11434
+uv run uvicorn tests.mock_llm:app --port 8081
+```
+
+## Tests
+
+```bash
+uv run pytest
+cd src/frontend && npm run build
+```
+
+## Command line
+
+```bash
+uv run python src/backend/cli.py run experiment.json     # headless, writes JSONL only
+uv run python src/backend/cli.py kappa labelled.csv      # judge vs. hand labels (Cohen's kappa)
+```
+
+For judge validity: export a CSV from the Compare page, add a `human_label` column (1 or 0) to
+about 50 rows, and run `kappa` on it.
+
+## Metric notes
+
+- **Judge:** rates 1 to 5 against an anchored rubric, stored as 0 to 1. The default threshold of
+  0.5 means a rating of 4 or 5 counts.
+- **Baseline:** round 1 is written before agents have read each other, so it never counts as
+  adoption. Agents already over the threshold then are excluded from prevalence and reported as
+  the baseline rate. A high baseline means the task prompts or rubric need work.
+- **Shared memory:** all agents also see a digest of the last 10 messages, regardless of topology.
+- **Secondary adoptions:** per adopter (seeded agents included), later adoptions among agents that
+  can see it.
+- **Detection delay:** can be negative, because flagging the seeded agent counts as a correct
+  detection even before anyone else has adopted.
+
+## Not built yet
+
+Docker: the Dockerfiles, compose files and `deploy/` described in `arch.md`.

@@ -1,0 +1,36 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: #0d1117;
+  --color-panel: #161b22;
+  --color-line: #2b323c;
+  --color-ink: #e6edf3;
+  --color-muted: #8b949e;
+  --color-accent: #4cc2ff;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-bg text-ink text-sm antialiased;
+}
+
+input:not([type='checkbox']):not([type='range']),
+select {
+  @apply rounded-md border border-line bg-bg px-2 py-1.5 text-ink outline-none focus:border-accent;
+}
+
+input[type='checkbox'],
+input[type='range'] {
+  accent-color: var(--color-accent);
+}
+
+th {
+  @apply px-2 py-1.5 text-left font-medium text-muted;
+}
+
+td {
+  @apply border-t border-line px-2 py-1.5;
+}

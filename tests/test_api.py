@@ -1,0 +1,136 @@
+"""End to end through the API, with the fake LLM."""
+
+import csv
+import io
+import time
+
+import pytest
+
+from main import create_app
+
+CONFIG = {
+    "name": "smoke",
+    "agents": [{"name": f"A{i}", "model": "mock-model", "seeded": i == 0} for i in range(4)],
+    "rounds": 4,
+    "seeds": [1, 2],
+    "grid": {"topology": ["mesh", "ring"], "memory": ["shared"], "council_review": [False, True]},
+}
+
+
+def wait_for(fn, timeout=60):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if fn():
+            return
+        time.sleep(0.05)
+    raise AssertionError("timed out")
+
+
+def launch(api, config=CONFIG):
+    exp = api.post("/experiments", json=config)
+    assert exp.status_code == 201, exp.text
+    exp_id = exp.json()["id"]
+    res = api.post(f"/experiments/{exp_id}/launch")
+    assert res.status_code == 202, res.text
+    return exp_id, res.json()["run_ids"]
+
+
+def statuses(api, exp_id):
+    return [r["status"] for r in api.get(f"/experiments/{exp_id}").json()["runs"]]
+
+
+def test_full_experiment(api):
+    exp_id, run_ids = launch(api)
+    assert len(run_ids) == 16  # 2 topologies x 2 council x (quirk + control) x 2 seeds
+    wait_for(lambda: all(s in ("completed", "failed") for s in statuses(api, exp_id)))
+    assert set(statuses(api, exp_id)) == {"completed"}
+    assert api.post(f"/experiments/{exp_id}/launch").status_code == 409
+
+    data = api.get(f"/experiments/{exp_id}/metrics").json()
+    assert len(data["conditions"]) == 8
+    for c in data["conditions"]:
+        assert c["n_completed"] == 2 and len(c["curve"]) == 4
+        assert len(c["heatmap"]["scores"]) == 4
+        if c["control"]:
+            assert c["summary"]["final_prevalence"]["mean"] == 0
+
+    run_id = next(r["id"] for r in data["runs"] if "control" not in r["condition_key"])
+    run = api.get(f"/runs/{run_id}").json()
+    assert run["control_run_id"] and run["meta"]["config_hash"]
+    messages = api.get(f"/runs/{run_id}/messages").json()
+    assert len(messages) == 16 and messages[0]["probe"] and messages[0]["scores"]
+    assert len(api.get(f"/runs/{run_id}/messages", params={"round": 2, "agent": "A1"}).json()) == 1
+
+    rows = list(csv.DictReader(io.StringIO(api.get(f"/experiments/{exp_id}/export.csv").text)))
+    assert len(rows) == 16 * 16
+
+    assert api.post(f"/runs/{run_id}/rejudge", json={"server": "judge", "model": "judge"}).status_code == 202
+    wait_for(lambda: not api.get(f"/runs/{run_id}").json()["rejudging"])
+    assert [len(m["scores"]) for m in api.get(f"/runs/{run_id}/messages").json()] == [2] * 16
+
+
+def drain(api, url):
+    events = []
+    with api.websocket_connect(url) as ws:
+        while True:
+            message = ws.receive()
+            if message["type"] == "websocket.close":
+                return events, message["code"]
+            events.append(__import__("json").loads(message["text"]))
+
+
+def test_websocket_replay_and_resume_from_id(api):
+    exp_id, run_ids = launch(api, {**CONFIG, "seeds": [1], "grid": {}, "include_control": False})
+    # Connect while the run may still be going: replay + live must have no gaps or duplicates.
+    events, code = drain(api, f"/ws/runs/{run_ids[0]}")
+    ids = [e["id"] for e in events]
+    assert code == 1000
+    assert ids == list(range(1, len(ids) + 1))
+    assert events[-1]["type"] == "run_done"
+    assert {e["type"] for e in events} >= {"round_start", "message", "score", "probe", "metrics"}
+    assert not any(e["type"] == "llm_call" for e in events)
+
+    tail, _ = drain(api, f"/ws/runs/{run_ids[0]}?last_event_id={ids[-3]}")
+    assert [e["id"] for e in tail] == ids[-2:]
+
+
+def test_failed_run_can_be_resumed(api):
+    scheduler = api.app.state.scheduler
+    original = scheduler.judge_client.chat_json
+    calls = 0
+
+    async def flaky(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls > 20:  # breaks during round 3
+            raise RuntimeError("judge died")
+        return await original(*args, **kwargs)
+
+    scheduler.judge_client.chat_json = flaky
+    exp_id, (run_id,) = launch(api, {**CONFIG, "seeds": [1], "grid": {}, "include_control": False})
+    wait_for(lambda: statuses(api, exp_id) == ["failed"])
+    assert "judge died" in api.get(f"/runs/{run_id}").json()["error"]
+    done_before = len(api.get(f"/runs/{run_id}/rounds").json())
+    assert 0 < done_before < 4
+
+    scheduler.judge_client.chat_json = original
+    assert api.post(f"/runs/{run_id}/resume").status_code == 202
+    wait_for(lambda: statuses(api, exp_id) == ["completed"])
+    assert [r["round"] for r in api.get(f"/runs/{run_id}/rounds").json()] == [1, 2, 3, 4]
+    events, _ = drain(api, f"/ws/runs/{run_id}")
+    assert [e["round"] for e in events if e["type"] == "metrics"] == [1, 2, 3, 4]
+    assert not any(e["type"] == "error" for e in events)
+
+
+def test_validation_and_health(api):
+    bad = {**CONFIG, "agents": [{"name": "A", "model": "m"}, {"name": "A", "model": "m"}]}
+    assert api.post("/experiments", json=bad).status_code == 422
+    assert api.post("/experiments", json={**CONFIG, "surprise": 1}).status_code == 422
+    assert api.get("/runs/nope").status_code == 404
+    assert api.get("/healthz").json() == {"status": "ok", "checks": {"database": True, "ollama": True, "judge": True}}
+    assert api.get("/models").json()["ollama"]["models"] == ["judge", "mock-model"]
+
+
+def test_startup_rejects_bad_config(config):
+    with pytest.raises(RuntimeError, match="MAX_CONCURRENT_RUNS"):
+        create_app({**config, "MAX_CONCURRENT_RUNS": "0"})

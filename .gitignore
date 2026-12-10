@@ -1,0 +1,14 @@
+config._THIS_IS_*_ENV_.sh
+env_vars_dump_*.txt
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+data/
+models/*.gguf
+graphify-out/
+
+# Old prototype; its .env.example contains a real API key.
+AIAF Hackathon/
