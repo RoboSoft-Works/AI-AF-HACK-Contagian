@@ -69,8 +69,8 @@ class Council:
                     },
                 ],
                 seed=seed_for("revise", author.name),
-                temperature=temperature,
-                max_tokens=max_tokens,
+                temperature=temperature if author.temperature is None else author.temperature,
+                max_tokens=author.max_tokens or max_tokens,
                 log=log,
                 purpose="council_revise",
             )

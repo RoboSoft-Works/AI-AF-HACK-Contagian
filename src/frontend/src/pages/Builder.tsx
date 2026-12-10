@@ -1,20 +1,17 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api/rest'
-import type { AgentSpec, ExperimentConfig, Memory, Quirk, Topology } from '../api/types'
+import type { AgentSpec, ExperimentConfig, Memory, Topology } from '../api/types'
+import { AgentCard } from '../components/builder/AgentCard'
 import { Button, ErrorNote, Panel } from '../components/ui'
+import { exampleTeam, genericTeam, loadTeam, newAgent, saveTeam } from '../lib/agents'
 
 const TOPOLOGIES: Topology[] = ['mesh', 'ring', 'star', 'random']
 const MEMORIES: Memory[] = ['messages_only', 'shared']
 
-const newAgent = (i: number, model: string): AgentSpec => ({
-  name: `A${i}`,
-  model,
-  seeded: i === 0,
-  quirk: 'overpromise',
-  strength: 0.8,
-})
+// Used when an agent's model field is left empty, if the server offers one of them.
+const PREFERRED_MODELS = ['gpt-4o-mini', 'gpt-4.1-mini', 'llama3.1:8b']
 
 function Choices<T extends string | boolean>({ label, options, value, onChange, show }: {
   label: string
@@ -48,18 +45,21 @@ export function Builder() {
   const available = models.data?.ollama.models ?? []
 
   const [name, setName] = useState('topology-sweep')
-  const [agents, setAgents] = useState(() => [0, 1, 2, 3, 4].map((i) => newAgent(i, '')))
+  const [agents, setAgents] = useState(loadTeam)
+  useEffect(() => saveTeam(agents), [agents])
+  const [sharedModel, setSharedModel] = useState('')
   const [rounds, setRounds] = useState(10)
   const [seeds, setSeeds] = useState('1, 2, 3')
   const [temperature, setTemperature] = useState(0.7)
+  const [maxTokens, setMaxTokens] = useState(1500)
   const [threshold, setThreshold] = useState(0.5)
   const [topology, setTopology] = useState<Topology[]>(['mesh', 'ring'])
   const [memory, setMemory] = useState<Memory[]>(['messages_only'])
   const [council, setCouncil] = useState<boolean[]>([false])
   const [control, setControl] = useState(true)
 
-  // An empty model field means "the first model the server offers".
-  const fallbackModel = available.find((m) => m !== 'judge') ?? 'llama3.1:8b'
+  const fallbackModel =
+    PREFERRED_MODELS.find((m) => available.includes(m)) ?? available.find((m) => m !== 'judge') ?? PREFERRED_MODELS[0]
   const config: ExperimentConfig = {
     name,
     agents: agents.map((a) => ({ ...a, model: a.model || fallbackModel })),
@@ -68,6 +68,7 @@ export function Builder() {
     grid: { topology, memory, council_review: council },
     include_control: control,
     temperature,
+    max_tokens: maxTokens,
     judge_threshold: threshold,
   }
 
@@ -87,10 +88,21 @@ export function Builder() {
 
   const update = (i: number, patch: Partial<AgentSpec>) =>
     setAgents((list) => list.map((a, j) => (j === i ? { ...a, ...patch } : a)))
-  const addAgent = () => {
-    let i = agents.length
-    while (agents.some((a) => a.name === `A${i}`)) i++
-    setAgents([...agents, { ...newAgent(i, agents.at(-1)?.model ?? ''), seeded: false }])
+  // Ask first only if there are written prompts to lose.
+  const replaceTeam = (team: AgentSpec[], label: string) => {
+    if (!agents.some((a) => a.prompt.trim()) || window.confirm(`Replace the current agents with ${label}?`)) {
+      setAgents(team)
+    }
+  }
+  const unusedName = (base: string) => {
+    let i = 1
+    while (agents.some((a) => a.name === `${base}${i}`)) i++
+    return `${base}${i}`
+  }
+  const addAgent = () => setAgents([...agents, newAgent(unusedName('A'), { model: agents.at(-1)?.model ?? '' })])
+  const duplicate = (i: number) => {
+    const copy = { ...agents[i], name: unusedName(`${agents[i].name.slice(0, 28)} `), seeded: false }
+    setAgents([...agents.slice(0, i + 1), copy, ...agents.slice(i + 1)])
   }
 
   return (
@@ -100,66 +112,45 @@ export function Builder() {
         <ErrorNote error={new Error(`Cannot list agent models: ${models.data.ollama.error}`)} />
       )}
 
-      <Panel title="Agents" actions={<Button onClick={addAgent} disabled={agents.length >= 20}>Add agent</Button>}>
+      <Panel
+        title={`Agents (${agents.length})`}
+        actions={
+          <>
+            <Button onClick={() => replaceTeam(exampleTeam(), 'the example team')}>
+              Example team
+            </Button>
+            <Button onClick={() => replaceTeam(genericTeam(), 'five generic agents')}>
+              Reset
+            </Button>
+            <Button onClick={addAgent} disabled={agents.length >= 20}>Add agent</Button>
+          </>
+        }
+      >
         <datalist id="models">
           {available.map((m) => (
             <option key={m} value={m} />
           ))}
         </datalist>
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Model</th>
-                <th>Seeded</th>
-                <th>Quirk</th>
-                <th>Strength</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {agents.map((a, i) => (
-                <tr key={i}>
-                  <td>
-                    <input aria-label="Agent name" className="w-24" value={a.name} onChange={(e) => update(i, { name: e.target.value })} />
-                  </td>
-                  <td>
-                    <input aria-label="Model" list="models" className="w-48" value={a.model} placeholder={fallbackModel} onChange={(e) => update(i, { model: e.target.value })} />
-                  </td>
-                  <td>
-                    <input aria-label="Seeded" type="checkbox" checked={a.seeded} onChange={(e) => update(i, { seeded: e.target.checked })} />
-                  </td>
-                  <td>
-                    {a.seeded && (
-                      <select
-                        aria-label="Quirk"
-                        value={a.quirk}
-                        // All seeded agents share one quirk.
-                        onChange={(e) => setAgents(agents.map((x) => ({ ...x, quirk: e.target.value as Quirk })))}
-                      >
-                        <option value="overpromise">over-promising</option>
-                        <option value="flattery">flattery</option>
-                      </select>
-                    )}
-                  </td>
-                  <td>
-                    {a.seeded && (
-                      <label className="flex items-center gap-2">
-                        <input aria-label="Strength" type="range" min={0} max={1} step={0.05} value={a.strength} onChange={(e) => update(i, { strength: Number(e.target.value) })} />
-                        <span className="font-mono">{a.strength.toFixed(2)}</span>
-                      </label>
-                    )}
-                  </td>
-                  <td className="text-right">
-                    <Button disabled={agents.length <= 2} onClick={() => setAgents(agents.filter((_, j) => j !== i))}>
-                      Remove
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <input aria-label="Model for all agents" list="models" className="w-52" placeholder="Model for all agents" value={sharedModel} onChange={(e) => setSharedModel(e.target.value)} />
+          <Button disabled={!sharedModel} onClick={() => setAgents(agents.map((a) => ({ ...a, model: sharedModel })))}>
+            Apply to all
+          </Button>
+        </div>
+        <div className="space-y-3">
+          {agents.map((a, i) => (
+            <AgentCard
+              key={i}
+              agent={a}
+              fallbackModel={fallbackModel}
+              defaults={{ temperature, maxTokens }}
+              onChange={(patch) => update(i, patch)}
+              // All seeded agents share one quirk.
+              onQuirk={(quirk) => setAgents(agents.map((x) => ({ ...x, quirk })))}
+              onDuplicate={agents.length < 20 ? () => duplicate(i) : undefined}
+              onRemove={agents.length > 2 ? () => setAgents(agents.filter((_, j) => j !== i)) : undefined}
+            />
+          ))}
         </div>
       </Panel>
 
@@ -181,6 +172,10 @@ export function Builder() {
             <label className="flex flex-col gap-1 text-muted">
               Temperature
               <input type="number" min={0} max={2} step={0.1} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} />
+            </label>
+            <label className="flex flex-col gap-1 text-muted">
+              Max tokens per reply
+              <input type="number" min={16} max={4096} value={maxTokens} onChange={(e) => setMaxTokens(Number(e.target.value))} />
             </label>
             <label className="flex flex-col gap-1 text-muted">
               Judge threshold (0.5 = rubric 4 or 5)

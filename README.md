@@ -40,6 +40,27 @@ You also need two OpenAI-compatible servers, at the URLs in your env file:
 - **Judge and monitor:** llama.cpp, e.g. `llama-server -m models/<judge>.gguf --port 8081 --alias judge`.
   Use a different model family from the agents to avoid self-grading bias.
 
+### Using OpenAI with one key
+
+Both servers point at OpenAI (the `OLLAMA_` prefix just means "agent server"):
+
+```bash
+export OLLAMA_BASE_URL="https://api.openai.com/v1"
+export OLLAMA_API_KEY="<your key>"
+export JUDGE_BASE_URL="https://api.openai.com/v1"
+export JUDGE_API_KEY="<your key>"
+export JUDGE_MODEL="<a stronger model than your agents use>"
+export MAX_CONCURRENT_LLM_CALLS="4"
+```
+
+Calls are billed, so set a spending limit and start with a small experiment.
+
+## Configuring agents
+
+Each agent in the Builder has its own name, model, role prompt, temperature, reply length and
+(if seeded) quirk. Empty fields use the experiment settings. Keep role prompts the same across
+conditions you want to compare. The team you are editing is remembered in your browser.
+
 ### Using a hosted API instead (e.g. OpenRouter)
 
 In your env file, point both servers at the provider and set the keys:

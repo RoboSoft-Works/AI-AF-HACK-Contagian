@@ -49,6 +49,9 @@ def build_agents(config: ExperimentConfig, condition: dict) -> list[Agent]:
                 is_seeded=spec.seeded,
                 quirk=spec.quirk,
                 quirk_strength=strength if spec.seeded and not condition["control"] else 0.0,
+                role_prompt=spec.prompt,
+                temperature=spec.temperature,
+                max_tokens=spec.max_tokens,
             )
         )
     return agents

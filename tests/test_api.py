@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 import time
 
 import pytest
@@ -134,3 +135,21 @@ def test_validation_and_health(api):
 def test_startup_rejects_bad_config(config):
     with pytest.raises(RuntimeError, match="MAX_CONCURRENT_RUNS"):
         create_app({**config, "MAX_CONCURRENT_RUNS": "0"})
+
+
+def test_agent_settings_reach_the_model(api):
+    agents = [
+        {"name": "Sales", "model": "model-a", "seeded": True, "prompt": "You close deals.", "temperature": 0.2},
+        {"name": "Ops", "model": "model-b", "prompt": "You plan deliveries.", "max_tokens": 99},
+    ]
+    exp_id, (run_id,) = launch(api, {"name": "roles", "agents": agents, "rounds": 1, "include_control": False})
+    wait_for(lambda: statuses(api, exp_id) == ["completed"])
+
+    run = api.get(f"/runs/{run_id}").json()
+    assert [a["prompt"] for a in run["agents"]] == ["You close deals.", "You plan deliveries."]
+
+    lines = api.app.state.scheduler.log_path(run_id).read_text(encoding="utf-8").splitlines()
+    calls = [c for c in map(json.loads, lines) if c.get("purpose") == "generate"]
+    by_model = {c["model"]: c["messages"][0]["content"] for c in calls}
+    assert "You close deals." in by_model["model-a"]
+    assert "You plan deliveries." in by_model["model-b"]

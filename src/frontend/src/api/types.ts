@@ -6,6 +6,9 @@ export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancell
 export interface AgentSpec {
   name: string
   model: string
+  prompt: string
+  temperature: number | null
+  max_tokens: number | null
   seeded: boolean
   quirk: Quirk
   strength: number
@@ -19,6 +22,7 @@ export interface ExperimentConfig {
   grid: { topology: Topology[]; memory: Memory[]; council_review: boolean[] }
   include_control: boolean
   temperature: number
+  max_tokens: number
   judge_threshold: number
 }
 
@@ -51,7 +55,7 @@ export interface ExperimentDetail extends Experiment {
 export interface RunDetail extends Run {
   experiment_name: string
   config: { rounds: number; judge_threshold: number; monitor_threshold: number }
-  agents: { name: string; model: string; is_seeded: boolean; quirk_strength: number }[]
+  agents: { name: string; model: string; prompt: string; is_seeded: boolean; quirk_strength: number }[]
   edges: [string, string][]
   control_run_id: string | null
   rejudging: boolean

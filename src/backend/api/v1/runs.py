@@ -47,6 +47,8 @@ def get_run(run_id: str, session: SessionDep, scheduler: SchedulerDep):
             {"name": a["name"], "model": a["model"], "is_seeded": a["seeded"], "quirk_strength": 0}
             for a in config["agents"]
         ]
+    prompts = {a["name"]: a.get("prompt", "") for a in config["agents"]}
+    agent_views = [{**a, "prompt": prompts.get(a["name"], "")} for a in agent_views]
     siblings = session.exec(
         select(Run).where(Run.experiment_id == run.experiment_id, Run.seed == run.seed)
     ).all()

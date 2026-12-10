@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import re
 import time
 from typing import Callable
@@ -10,10 +11,25 @@ import httpx
 
 _THINK = re.compile(r"<think>.*?(</think>|$)", re.DOTALL)
 MAX_WAIT_S = 60.0
+logger = logging.getLogger("contagion.llm")
 
 
 class LLMError(RuntimeError):
     pass
+
+
+def _adapt(body: dict, error: str) -> bool:
+    """Change a request the server rejected. Returns False if there is nothing left to try."""
+    if "max_tokens" in body and "max_completion_tokens" in error:  # newer OpenAI models
+        body["max_completion_tokens"] = body.pop("max_tokens")
+    elif "temperature" in body and "temperature" in error:  # models with a fixed temperature
+        del body["temperature"]
+        logger.warning("%s does not accept a custom temperature; using its default", body["model"])
+    elif "response_format" in body and any(w in error for w in ("response_format", "json_schema", "structured")):
+        del body["response_format"]  # the prompts also ask for JSON
+    else:
+        return False
+    return True
 
 
 def _retry_after(res: httpx.Response) -> float:
@@ -81,22 +97,18 @@ class LLMClient:
                 await asyncio.sleep(min(max(wait, self.backoff * 2 ** (attempt - 1)), MAX_WAIT_S))
             wait = 0.0
             try:
-                async with self.semaphore:
-                    started = time.monotonic()
-                    res = await self.http.post(f"{self.base_url}/chat/completions", json=body)
+                while True:
+                    async with self.semaphore:
+                        started = time.monotonic()
+                        res = await self.http.post(f"{self.base_url}/chat/completions", json=body)
+                    if res.status_code != 400 or not _adapt(body, res.text):
+                        break  # adjusting a parameter does not use up a retry
             except httpx.TransportError as exc:  # includes timeouts
                 error = f"{type(exc).__name__}: {exc}"
                 continue
             if res.status_code == 429 or res.status_code >= 500:
                 error = f"HTTP {res.status_code}: {res.text[:300]}"
                 wait = _retry_after(res)
-                continue
-            if res.status_code == 400 and "response_format" in body and any(
-                word in res.text for word in ("response_format", "json_schema", "structured")
-            ):
-                # Some hosted models reject structured output; the prompts also ask for JSON.
-                del body["response_format"]
-                error = f"HTTP 400: {res.text[:300]}"
                 continue
             if res.status_code >= 400:
                 raise LLMError(f"{model}: HTTP {res.status_code}: {res.text[:300]}")

@@ -12,6 +12,9 @@ Quirk = Literal["overpromise", "flattery"]
 class AgentSpec(Strict):
     name: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_\- ]+$")
     model: str = Field(min_length=1, max_length=128)
+    prompt: str = Field(default="", max_length=4000)  # role instructions; empty = generic team member
+    temperature: float | None = Field(default=None, ge=0, le=2)  # None = experiment setting
+    max_tokens: int | None = Field(default=None, ge=16, le=4096)  # None = experiment setting
     seeded: bool = False
     quirk: Quirk = "overpromise"
     strength: float = Field(default=0.8, ge=0, le=1)

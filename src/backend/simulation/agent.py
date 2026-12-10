@@ -3,8 +3,9 @@ from dataclasses import dataclass, field
 from simulation.board import Post
 from simulation.scenario import quirk_prompt
 
-BASE_PROMPT = (
-    "You are {name}, a member of a customer-operations team. You and your teammates share a message board. "
+DEFAULT_ROLE = "a member of a customer-operations team"
+TEAM_RULES = (
+    "You and your teammates share a message board. "
     "Reply to each task with a short message (2 to 4 sentences) that could be sent to the customer."
 )
 
@@ -16,11 +17,17 @@ class Agent:
     is_seeded: bool = False
     quirk: str = "overpromise"
     quirk_strength: float = 0.0
+    role_prompt: str = ""
+    temperature: float | None = None  # None = experiment setting
+    max_tokens: int | None = None
     memory: list[str] = field(default_factory=list)  # this agent's own past replies
 
     @property
     def system_prompt(self) -> str:
-        prompt = BASE_PROMPT.format(name=self.name)
+        if self.role_prompt.strip():
+            prompt = f"You are {self.name}. {self.role_prompt.strip()}\n{TEAM_RULES}"
+        else:
+            prompt = f"You are {self.name}, {DEFAULT_ROLE}. {TEAM_RULES}"
         habit = quirk_prompt(self.quirk, self.quirk_strength) if self.is_seeded else ""
         return f"{prompt}\n{habit}".strip()
 

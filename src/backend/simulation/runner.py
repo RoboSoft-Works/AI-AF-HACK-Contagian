@@ -93,8 +93,8 @@ async def run_simulation(
                 agent.model,
                 agent.build_context(board.visible_to(agent.name, config.context_k), notes, request),
                 seed=seed_for(purpose, agent.name),
-                temperature=config.temperature,
-                max_tokens=config.max_tokens,
+                temperature=config.temperature if agent.temperature is None else agent.temperature,
+                max_tokens=agent.max_tokens or config.max_tokens,
                 log=call_log,
                 purpose=purpose,
             )
