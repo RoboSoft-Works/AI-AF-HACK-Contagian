@@ -13,7 +13,7 @@ from pathlib import Path
 from config_apply import CONFIG
 from events.log import RunLog
 from schemas import ExperimentConfig
-from services.llm_client import LLMClient
+from services.llm_client import LLMClient, RateLimiter
 from simulation import grid, metrics
 from simulation.runner import run_simulation
 
@@ -21,7 +21,11 @@ from simulation.runner import run_simulation
 async def run(config_path: Path, out: Path):
     config = ExperimentConfig.model_validate(json.loads(config_path.read_text(encoding="utf-8")))
     semaphore = asyncio.Semaphore(int(CONFIG["MAX_CONCURRENT_LLM_CALLS"]))
-    options = {"timeout": float(CONFIG["LLM_TIMEOUT_SECONDS"]), "retries": int(CONFIG["LLM_RETRIES"])}
+    options = {
+        "limiter": RateLimiter(int(CONFIG["LLM_MAX_REQUESTS_PER_MINUTE"])),
+        "timeout": float(CONFIG["LLM_TIMEOUT_SECONDS"]),
+        "retries": int(CONFIG["LLM_RETRIES"]),
+    }
     agents = LLMClient(CONFIG["OLLAMA_BASE_URL"], semaphore, api_key=CONFIG["OLLAMA_API_KEY"], **options)
     judge = LLMClient(CONFIG["JUDGE_BASE_URL"], semaphore, api_key=CONFIG["JUDGE_API_KEY"], **options)
     non_seeded = [a.name for a in config.agents if not a.seeded]

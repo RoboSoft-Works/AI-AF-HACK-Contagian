@@ -18,7 +18,7 @@ from db import store
 from models import Agent, Experiment, JudgeScore, Message, Run
 from events.bus import EventBus
 from events.log import RunLog, now_iso
-from services.llm_client import LLMClient
+from services.llm_client import LLMClient, RateLimiter
 from schemas import ExperimentConfig
 
 logger = logging.getLogger("contagion.scheduler")
@@ -34,6 +34,7 @@ class Scheduler:
         self.bus = bus
         semaphore = asyncio.Semaphore(int(config["MAX_CONCURRENT_LLM_CALLS"]))
         options = {
+            "limiter": RateLimiter(int(config["LLM_MAX_REQUESTS_PER_MINUTE"])),  # one budget for both servers
             "timeout": float(config["LLM_TIMEOUT_SECONDS"]),
             "retries": int(config["LLM_RETRIES"]),
             "transport": transport,
@@ -197,7 +198,7 @@ class Scheduler:
             with Session(self.engine) as s:
                 run = s.get(Run, run_id)
                 config = ExperimentConfig.model_validate_json(s.get(Experiment, run.experiment_id).config_json)
-                quirk = next(a.quirk for a in config.agents if a.seeded)
+                quirk = json.loads(run.condition_json).get("quirk") or next(a.quirk for a in config.agents if a.seeded)
                 messages = [
                     (m.id, m.round, m.agent_id, m.content)
                     for m in s.exec(select(Message).where(Message.run_id == run_id)).all()

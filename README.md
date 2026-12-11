@@ -63,6 +63,31 @@ chosen per experiment too (empty means `JUDGE_MODEL`). API keys and server URLs 
 file. Keep role prompts the same across
 conditions you want to compare. The team you are editing is remembered in your browser.
 
+## Studies and reports
+
+**Run full study** in the Builder runs every topology against every contagion type (`overpromise`,
+`flattery`), each with a no-quirk control, then opens a report that fills in as runs finish. The
+report has findings, charts per topology and contagion type, and per-condition tables, and can be
+downloaded as Markdown, printed to PDF, or exported as CSV (`/experiments/<id>/report`). The
+contagion type is also a grid axis (`grid.quirk`) in the API. With fewer than 3 seeds per condition
+the report says it cannot separate a condition from its control.
+
+### Using Gemini (free tier)
+
+Point both servers at Gemini's OpenAI-compatible endpoint and put the key on both key lines:
+
+```sh
+export OLLAMA_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai"
+export JUDGE_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai"
+export JUDGE_MODEL="gemini-3.5-flash-lite"   # names must match the model list in the Builder
+export MAX_CONCURRENT_LLM_CALLS="2"
+export LLM_MAX_REQUESTS_PER_MINUTE="5"
+```
+
+The free tier allows only a few requests per minute, so a run takes minutes and the full study
+takes many hours. Size experiments to the quota: one run costs `rounds x (4 x agents + 1)` requests.
+`LLM_MAX_REQUESTS_PER_MINUTE` is shared by both servers; 0 means unlimited.
+
 ### Using a hosted API instead (e.g. OpenRouter)
 
 In your env file, point both servers at the provider and set the keys:

@@ -21,6 +21,7 @@ export function Experiments() {
                 <th>Name</th>
                 <th>Created</th>
                 <th>Runs</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -32,6 +33,9 @@ export function Experiments() {
                   <td className="text-muted">{new Date(e.created_at).toLocaleString()}</td>
                   <td>
                     {Object.entries(e.run_counts).map(([status, n]) => `${n} ${status}`).join(', ') || 'not launched'}
+                  </td>
+                  <td className="text-right">
+                    <Link className="text-accent" to={`/experiments/${e.id}/report`}>Report</Link>
                   </td>
                 </tr>
               ))}

@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import time
+from collections import deque
 from typing import Callable
 
 import httpx
@@ -18,6 +19,32 @@ class LLMError(RuntimeError):
     pass
 
 
+class RateLimiter:
+    """At most `per_minute` requests in any 60 seconds, shared by every client given the same instance.
+
+    Free API tiers (Gemini, NVIDIA) cap requests per minute and answer 429 above it; staying under the cap is
+    cheaper than retrying. 0 means unlimited.
+    """
+
+    def __init__(self, per_minute: int = 0):
+        self.per_minute = per_minute
+        self._sent: deque[float] = deque()
+        self._lock = asyncio.Lock()
+
+    async def acquire(self):
+        if self.per_minute <= 0:
+            return
+        async with self._lock:  # holding the lock while sleeping keeps callers in arrival order
+            while True:
+                now = time.monotonic()
+                while self._sent and now - self._sent[0] >= 60:
+                    self._sent.popleft()
+                if len(self._sent) < self.per_minute:
+                    self._sent.append(now)
+                    return
+                await asyncio.sleep(60 - (now - self._sent[0]) + 0.05)
+
+
 def _adapt(body: dict, error: str) -> bool:
     """Change a request the server rejected. Returns False if there is nothing left to try."""
     if "max_tokens" in body and "max_completion_tokens" in error:  # newer OpenAI models
@@ -25,6 +52,8 @@ def _adapt(body: dict, error: str) -> bool:
     elif "temperature" in body and "temperature" in error:  # models with a fixed temperature
         del body["temperature"]
         logger.warning("%s does not accept a custom temperature; using its default", body["model"])
+    elif "seed" in body and "seed" in error:  # some servers reject the field instead of ignoring it
+        del body["seed"]
     elif "response_format" in body and any(w in error for w in ("response_format", "json_schema", "structured")):
         del body["response_format"]  # the prompts also ask for JSON
     else:
@@ -32,12 +61,22 @@ def _adapt(body: dict, error: str) -> bool:
     return True
 
 
+_BODY_DELAY = re.compile(r'retry(?:Delay|\s+in)\D{0,6}?(\d+(?:\.\d+)?)\s*s', re.IGNORECASE)
+
+
 def _retry_after(res: httpx.Response) -> float:
-    """Seconds the server asked us to wait, or 0 if it did not say."""
+    """Seconds the server asked us to wait, or 0 if it did not say.
+
+    Reads the Retry-After header, or the delay Gemini puts in the error body ("retryDelay": "34s").
+    """
     try:
-        return max(0.0, float(res.headers.get("retry-after", 0)))
-    except ValueError:  # the HTTP-date form; fall back to normal backoff
-        return 0.0
+        header = max(0.0, float(res.headers.get("retry-after", 0)))
+    except ValueError:  # the HTTP-date form; fall back to the body, then to normal backoff
+        header = 0.0
+    if header:
+        return header
+    found = _BODY_DELAY.search(res.text[:2000])
+    return float(found.group(1)) if found else 0.0
 
 
 class LLMClient:
@@ -47,6 +86,7 @@ class LLMClient:
         semaphore: asyncio.Semaphore,
         *,
         api_key: str = "",
+        limiter: RateLimiter | None = None,
         timeout: float = 180.0,
         retries: int = 3,
         backoff: float = 1.0,
@@ -54,6 +94,7 @@ class LLMClient:
     ):
         self.base_url = base_url.rstrip("/")
         self.semaphore = semaphore
+        self.limiter = limiter
         self.retries = retries
         self.backoff = backoff
         # "none" is the config placeholder for servers that need no key.
@@ -98,6 +139,8 @@ class LLMClient:
             wait = 0.0
             try:
                 while True:
+                    if self.limiter:
+                        await self.limiter.acquire()
                     async with self.semaphore:
                         started = time.monotonic()
                         res = await self.http.post(f"{self.base_url}/chat/completions", json=body)
@@ -156,4 +199,5 @@ class LLMClient:
     async def list_models(self) -> list[str]:
         res = await self.http.get(f"{self.base_url}/models", timeout=5)
         res.raise_for_status()
-        return sorted(m["id"] for m in res.json().get("data") or [])
+        # Gemini lists "models/gemini-..." but its chat endpoint takes the bare name.
+        return sorted(m["id"].removeprefix("models/") for m in res.json().get("data") or [])

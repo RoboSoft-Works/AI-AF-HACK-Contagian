@@ -58,6 +58,7 @@ def get_run(run_id: str, session: SessionDep, scheduler: SchedulerDep):
             s.id for s in siblings
             if (c := json.loads(s.condition_json))["control"] and not condition["control"]
             and all(c[k] == condition[k] for k in ("topology", "memory", "council_review", "model_mix"))
+            and c.get("quirk") == condition.get("quirk")
         ),
         None,
     )

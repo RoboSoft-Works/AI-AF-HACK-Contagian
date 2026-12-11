@@ -25,6 +25,7 @@ class Grid(Strict):
     memory: list[Memory] = Field(default=["messages_only"], min_length=1)
     council_review: list[bool] = Field(default=[False], min_length=1)
     # Optional sweeps. Empty means "use the values on the agents".
+    quirk: list[Quirk] = []  # contagion types; empty = the quirk set on the seeded agent
     quirk_strength: list[float] = []
     model_mix: list[list[str]] = []  # each entry is assigned to agents round-robin
 

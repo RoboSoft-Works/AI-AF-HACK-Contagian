@@ -19,7 +19,7 @@ export interface ExperimentConfig {
   agents: AgentSpec[]
   rounds: number
   seeds: number[]
-  grid: { topology: Topology[]; memory: Memory[]; council_review: boolean[] }
+  grid: { topology: Topology[]; memory: Memory[]; council_review: boolean[]; quirk: Quirk[] }
   include_control: boolean
   temperature: number
   max_tokens: number
@@ -51,6 +51,8 @@ export interface Run {
   seed: number
   status: RunStatus
   error: string | null
+  started_at?: string | null
+  finished_at?: string | null
 }
 
 export interface ExperimentDetail extends Experiment {
@@ -103,9 +105,55 @@ export type SummaryKey =
   | 'false_positive_rate'
   | 'baseline_rate'
 
+export interface Report {
+  title: string
+  complete: boolean
+  findings: string[]
+  markdown: string
+  setup: {
+    agents: string[]
+    seeded: string[]
+    models: string[]
+    judge_model: string
+    rounds: number
+    seeds: number[]
+    topologies: Topology[]
+    quirks: Quirk[]
+    runs_completed: number
+    runs_failed: number
+    runs_cancelled: number
+    runs_total: number
+  }
+  by_topology: ReportGroup[]
+  by_quirk: ReportGroup[]
+  conditions: {
+    key: string
+    topology: Topology
+    quirk: Quirk
+    n_completed: number
+    n_runs: number
+    delta: number | null
+    separated: boolean | null
+    summary: Record<SummaryKey, Interval>
+  }[]
+}
+
+export interface ReportGroup {
+  name: string
+  conditions: number
+  never_adopted: number
+  effect: number | null
+  final_prevalence: number | null
+  time_to_first_adoption: number | null
+  secondary_adoptions: number | null
+  detection_delay: number | null
+  false_positive_rate: number | null
+}
+
 export interface Condition {
   key: string
   control: boolean
+  condition: { topology: Topology; quirk: Quirk | null }
   n_runs: number
   n_completed: number
   curve: ({ round: number } & Interval)[]

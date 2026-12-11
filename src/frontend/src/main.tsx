@@ -8,6 +8,7 @@ import { Compare } from './pages/Compare'
 import { Experiments } from './pages/Experiments'
 import { Inspector } from './pages/Inspector'
 import { Live } from './pages/Live'
+import { Report } from './pages/Report'
 
 const queryClient = new QueryClient()
 
@@ -17,7 +18,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <nav className="flex items-center gap-6 border-b border-line bg-panel px-6 py-3">
+        <nav className="flex items-center gap-6 border-b border-line bg-panel px-6 py-3 print:hidden">
           <Link to="/" className="font-semibold">Contagion Lab</Link>
           <NavLink to="/" end className={navClass}>New experiment</NavLink>
           <NavLink to="/experiments" className={navClass}>Experiments</NavLink>
@@ -27,6 +28,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/" element={<Builder />} />
             <Route path="/experiments" element={<Experiments />} />
             <Route path="/experiments/:experimentId" element={<Compare />} />
+            <Route path="/experiments/:experimentId/report" element={<Report />} />
             <Route path="/runs/:runId" element={<Live />} />
             <Route path="/runs/:runId/inspect" element={<Inspector />} />
             <Route path="*" element={<p className="text-muted">Page not found.</p>} />

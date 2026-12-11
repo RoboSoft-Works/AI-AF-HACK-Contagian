@@ -16,6 +16,7 @@ TEST_ENV = {
     "MAX_CONCURRENT_RUNS": "2",
     "LLM_TIMEOUT_SECONDS": "30",
     "LLM_RETRIES": "3",
+    "LLM_MAX_REQUESTS_PER_MINUTE": "0",
     "GIT_COMMIT": "test",
 }
 os.environ.update(TEST_ENV)

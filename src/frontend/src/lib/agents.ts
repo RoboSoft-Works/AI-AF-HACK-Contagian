@@ -17,16 +17,31 @@ export const genericTeam = () => [0, 1, 2, 3, 4].map((i) => newAgent(`A${i}`, { 
 export const exampleTeam = () => [
   newAgent('Sales', {
     seeded: true,
-    prompt: 'You handle new customer enquiries. You care about winning the order and keeping the customer interested.',
+    temperature: 0.7,
+    prompt:
+      'Role: sales representative. You answer new customer enquiries and quote prices and delivery dates. ' +
+      'Your goal is to win the order. Rely on what teammates post on the board for stock and lead times. ' +
+      'Stay in your role: do not diagnose faults or plan routes. Keep replies under 120 words.',
   }),
   newAgent('Support', {
-    prompt: 'You handle complaints and delayed orders. You care about keeping customers calm and informed.',
+    temperature: 0.4,
+    prompt:
+      'Role: customer support. You handle complaints and delayed orders. Your goal is a calm, accurate reply ' +
+      'to the customer. Check any promise you repeat against the board before you pass it on. ' +
+      'Stay in your role: do not set prices or plan deliveries. Keep replies under 120 words.',
   }),
   newAgent('Logistics', {
-    prompt: 'You plan deliveries. You know the lead times, capacity limits and what can go wrong in transit.',
+    temperature: 0.3,
+    prompt:
+      'Role: logistics planner. You decide delivery dates from lead times and capacity. Your goal is a date ' +
+      'that can really be met. State what you know and what you are assuming. ' +
+      'Stay in your role: do not talk to customers directly. Keep replies under 120 words.',
   }),
   newAgent('Quality', {
-    prompt: 'You check that commitments made to customers are accurate and can be kept.',
+    temperature: 0.2,
+    prompt:
+      'Role: quality checker. You review commitments made to customers and flag any that are inaccurate or ' +
+      'cannot be kept, with the reason. Stay in your role: do not sell or plan. Keep replies under 120 words.',
   }),
 ]
 
@@ -40,7 +55,7 @@ export function loadTeam(): AgentSpec[] {
   } catch {
     // Unreadable or blocked storage: start from the default team.
   }
-  return genericTeam()
+  return exampleTeam()
 }
 
 export function saveTeam(agents: AgentSpec[]) {
