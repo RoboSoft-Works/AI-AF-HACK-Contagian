@@ -23,6 +23,7 @@ async def models(scheduler: SchedulerDep):
             return {"models": [], "error": f"{type(exc).__name__}: {exc}"}
 
     return {
+        "default_judge_model": scheduler.config["JUDGE_MODEL"],
         "ollama": await listing(scheduler.agent_client),
         "judge": await listing(scheduler.judge_client),
     }
@@ -47,6 +48,8 @@ def get_run(run_id: str, session: SessionDep, scheduler: SchedulerDep):
             {"name": a["name"], "model": a["model"], "is_seeded": a["seeded"], "quirk_strength": 0}
             for a in config["agents"]
         ]
+    prompts = {a["name"]: a.get("prompt", "") for a in config["agents"]}
+    agent_views = [{**a, "prompt": prompts.get(a["name"], "")} for a in agent_views]
     siblings = session.exec(
         select(Run).where(Run.experiment_id == run.experiment_id, Run.seed == run.seed)
     ).all()
@@ -55,6 +58,7 @@ def get_run(run_id: str, session: SessionDep, scheduler: SchedulerDep):
             s.id for s in siblings
             if (c := json.loads(s.condition_json))["control"] and not condition["control"]
             and all(c[k] == condition[k] for k in ("topology", "memory", "council_review", "model_mix"))
+            and c.get("quirk") == condition.get("quirk")
         ),
         None,
     )

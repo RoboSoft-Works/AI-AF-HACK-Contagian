@@ -7,7 +7,7 @@ from fastapi import APIRouter, Response
 from sqlmodel import Session, select
 
 from core.deps import SessionDep, get_or_404
-from simulation import lexical, metrics, topology
+from simulation import lexical, metrics, report, topology
 from db import store
 from models import Experiment, Run
 from schemas import ExperimentConfig
@@ -38,6 +38,29 @@ def summarize(session: Session, config: ExperimentConfig, run: Run) -> tuple[lis
 
 @router.get("/{experiment_id}/metrics")
 def experiment_metrics(experiment_id: str, session: SessionDep):
+    return build_metrics(session, experiment_id)
+
+
+@router.get("/{experiment_id}/report")
+def experiment_report(experiment_id: str, session: SessionDep):
+    experiment = get_or_404(session, Experiment, experiment_id)
+    config = ExperimentConfig.model_validate_json(experiment.config_json)
+    return report.build(config, build_metrics(session, experiment_id), experiment.config_hash)
+
+
+@router.get("/{experiment_id}/report.md")
+def experiment_report_markdown(experiment_id: str, session: SessionDep):
+    experiment = get_or_404(session, Experiment, experiment_id)
+    config = ExperimentConfig.model_validate_json(experiment.config_json)
+    body = report.build(config, build_metrics(session, experiment_id), experiment.config_hash)["markdown"]
+    return Response(
+        body,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="report-{experiment_id}.md"'},
+    )
+
+
+def build_metrics(session: Session, experiment_id: str) -> dict:
     """Per-condition aggregates over completed runs: mean with a bootstrap 95% CI."""
     experiment = get_or_404(session, Experiment, experiment_id)
     config = ExperimentConfig.model_validate_json(experiment.config_json)
@@ -80,6 +103,7 @@ def experiment_metrics(experiment_id: str, session: SessionDep):
         conditions.append({
             "key": key,
             "control": json.loads(group[0].condition_json)["control"],
+            "condition": json.loads(group[0].condition_json),
             "n_runs": len(group),
             "n_completed": len(done),
             "curve": curve,

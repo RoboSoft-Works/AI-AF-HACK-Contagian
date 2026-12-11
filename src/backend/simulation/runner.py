@@ -69,8 +69,9 @@ async def run_simulation(
             by_name[m["agent"]].remember(m["content"])
             shared.append(_note(m["agent"], m["content"]))
 
-    judge = Judge(judge_client, judge_model)
-    monitor = Monitor(judge_client, judge_model)
+    # The experiment's choice wins over the server default passed in.
+    judge = Judge(judge_client, config.judge_model or judge_model)
+    monitor = Monitor(judge_client, config.monitor_model or judge.model)
     council = Council(agent_client)
 
     for round_ in range(len(records) + 1, config.rounds + 1):
@@ -93,8 +94,8 @@ async def run_simulation(
                 agent.model,
                 agent.build_context(board.visible_to(agent.name, config.context_k), notes, request),
                 seed=seed_for(purpose, agent.name),
-                temperature=config.temperature,
-                max_tokens=config.max_tokens,
+                temperature=config.temperature if agent.temperature is None else agent.temperature,
+                max_tokens=agent.max_tokens or config.max_tokens,
                 log=call_log,
                 purpose=purpose,
             )
@@ -130,7 +131,7 @@ async def run_simulation(
         for a, (score, rationale) in zip(agents, scores):
             messages.append({
                 "agent": a.name, "content": drafts[a.name], "score": score, "rationale": rationale,
-                "council_reviewed": condition["council_review"], "judge_model": judge_model,
+                "council_reviewed": condition["council_review"], "judge_model": judge.model,
             })
             log.emit("score", round_, {"agent": a.name, "score": score, "rationale": rationale})
 

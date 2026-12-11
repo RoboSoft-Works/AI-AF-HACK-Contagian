@@ -70,6 +70,19 @@ export function Inspector() {
         </div>
       </div>
       <ErrorNote error={messages.error ?? rejudge.error} />
+      <Panel>
+        <details>
+          <summary className="cursor-pointer font-semibold">Agent configuration</summary>
+          <ul className="mt-3 space-y-2">
+            {run.data.agents.map((a) => (
+              <li key={a.name}>
+                <strong>{a.is_seeded ? `★ ${a.name}` : a.name}</strong> <span className="text-muted">{a.model}</span>
+                <p className="whitespace-pre-wrap text-muted">{a.prompt || 'Generic team member'}</p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </Panel>
       {messages.data?.length === 0 && <p className="text-muted">No completed rounds yet.</p>}
 
       {rounds.map((round) => {

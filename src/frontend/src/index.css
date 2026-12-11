@@ -27,6 +27,18 @@ input[type='range'] {
   accent-color: var(--color-accent);
 }
 
+/* Saved as PDF, the report should be light and ink-friendly. */
+@media print {
+  :root {
+    --color-bg: #fff;
+    --color-panel: #fff;
+    --color-line: #d0d7de;
+    --color-ink: #1f2328;
+    --color-muted: #59636e;
+    color-scheme: light;
+  }
+}
+
 th {
   @apply px-2 py-1.5 text-left font-medium text-muted;
 }

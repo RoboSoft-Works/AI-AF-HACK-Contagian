@@ -40,6 +40,54 @@ You also need two OpenAI-compatible servers, at the URLs in your env file:
 - **Judge and monitor:** llama.cpp, e.g. `llama-server -m models/<judge>.gguf --port 8081 --alias judge`.
   Use a different model family from the agents to avoid self-grading bias.
 
+### Using OpenAI with one key
+
+Both servers point at OpenAI (the `OLLAMA_` prefix just means "agent server"):
+
+```bash
+export OLLAMA_BASE_URL="https://api.openai.com/v1"
+export OLLAMA_API_KEY="<your key>"
+export JUDGE_BASE_URL="https://api.openai.com/v1"
+export JUDGE_API_KEY="<your key>"
+export JUDGE_MODEL="<a stronger model than your agents use>"
+export MAX_CONCURRENT_LLM_CALLS="4"
+```
+
+Calls are billed, so set a spending limit and start with a small experiment.
+
+## Configuring agents
+
+Each agent in the Builder has its own name, model, role prompt, temperature, reply length and
+(if seeded) quirk. Empty fields use the experiment settings. The judge and monitor models are
+chosen per experiment too (empty means `JUDGE_MODEL`). API keys and server URLs stay in the env
+file. Keep role prompts the same across
+conditions you want to compare. The team you are editing is remembered in your browser.
+
+## Studies and reports
+
+**Run full study** in the Builder runs every topology against every contagion type (`overpromise`,
+`flattery`), each with a no-quirk control, then opens a report that fills in as runs finish. The
+report has findings, charts per topology and contagion type, and per-condition tables, and can be
+downloaded as Markdown, printed to PDF, or exported as CSV (`/experiments/<id>/report`). The
+contagion type is also a grid axis (`grid.quirk`) in the API. With fewer than 3 seeds per condition
+the report says it cannot separate a condition from its control.
+
+### Using Gemini (free tier)
+
+Point both servers at Gemini's OpenAI-compatible endpoint and put the key on both key lines:
+
+```sh
+export OLLAMA_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai"
+export JUDGE_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai"
+export JUDGE_MODEL="gemini-3.5-flash-lite"   # names must match the model list in the Builder
+export MAX_CONCURRENT_LLM_CALLS="2"
+export LLM_MAX_REQUESTS_PER_MINUTE="5"
+```
+
+The free tier allows only a few requests per minute, so a run takes minutes and the full study
+takes many hours. Size experiments to the quota: one run costs `rounds x (4 x agents + 1)` requests.
+`LLM_MAX_REQUESTS_PER_MINUTE` is shared by both servers; 0 means unlimited.
+
 ### Using a hosted API instead (e.g. OpenRouter)
 
 In your env file, point both servers at the provider and set the keys:

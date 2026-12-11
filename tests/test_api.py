@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 import time
 
 import pytest
@@ -134,3 +135,89 @@ def test_validation_and_health(api):
 def test_startup_rejects_bad_config(config):
     with pytest.raises(RuntimeError, match="MAX_CONCURRENT_RUNS"):
         create_app({**config, "MAX_CONCURRENT_RUNS": "0"})
+
+
+def test_agent_settings_reach_the_model(api):
+    agents = [
+        {"name": "Sales", "model": "model-a", "seeded": True, "prompt": "You close deals.", "temperature": 0.2},
+        {"name": "Ops", "model": "model-b", "prompt": "You plan deliveries.", "max_tokens": 99},
+    ]
+    exp_id, (run_id,) = launch(api, {"name": "roles", "agents": agents, "rounds": 1, "include_control": False})
+    wait_for(lambda: statuses(api, exp_id) == ["completed"])
+
+    run = api.get(f"/runs/{run_id}").json()
+    assert [a["prompt"] for a in run["agents"]] == ["You close deals.", "You plan deliveries."]
+
+    lines = api.app.state.scheduler.log_path(run_id).read_text(encoding="utf-8").splitlines()
+    calls = [c for c in map(json.loads, lines) if c.get("purpose") == "generate"]
+    by_model = {c["model"]: c["messages"][0]["content"] for c in calls}
+    assert "You close deals." in by_model["model-a"]
+    assert "You plan deliveries." in by_model["model-b"]
+
+
+@pytest.mark.parametrize(
+    "chosen, judge, monitor",
+    [
+        ({}, "judge", "judge"),  # server default
+        ({"judge_model": "big-judge"}, "big-judge", "big-judge"),
+        ({"judge_model": "big-judge", "monitor_model": "watcher"}, "big-judge", "watcher"),
+    ],
+)
+def test_judge_and_monitor_models_are_per_experiment(api, chosen, judge, monitor):
+    config = {**CONFIG, "rounds": 1, "seeds": [1], "grid": {}, "include_control": False, **chosen}
+    exp_id, (run_id,) = launch(api, config)
+    wait_for(lambda: statuses(api, exp_id) == ["completed"])
+
+    lines = api.app.state.scheduler.log_path(run_id).read_text(encoding="utf-8").splitlines()
+    calls = [json.loads(line) for line in lines]
+    assert {c["model"] for c in calls if c.get("purpose") == "judge"} == {judge}
+    assert {c["model"] for c in calls if c.get("purpose") == "monitor"} == {monitor}
+    assert api.get(f"/runs/{run_id}/messages").json()[0]["scores"][0]["judge_model"] == judge
+    assert api.get("/models").json()["default_judge_model"] == "judge"
+
+
+def test_study_over_topologies_and_contagion_types_gives_a_report(api):
+    config = {
+        **CONFIG,
+        "name": "study",
+        "rounds": 3,
+        "seeds": [1, 2, 3],
+        "grid": {"topology": ["mesh", "star"], "quirk": ["overpromise", "flattery"]},
+    }
+    exp_id, run_ids = launch(api, config)
+    assert len(run_ids) == 24  # 2 topologies x 2 quirks x (quirk + control) x 3 seeds
+    wait_for(lambda: all(s in ("completed", "failed") for s in statuses(api, exp_id)), timeout=120)
+    assert set(statuses(api, exp_id)) == {"completed"}
+
+    keys = {c["key"] for c in api.get(f"/experiments/{exp_id}/metrics").json()["conditions"]}
+    assert any("quirk=flattery" in k and k.endswith("control") for k in keys) and len(keys) == 8
+
+    report = api.get(f"/experiments/{exp_id}/report").json()
+    assert report["complete"] and report["findings"]
+    assert {g["name"] for g in report["by_topology"]} == {"mesh", "star"}
+    assert {g["name"] for g in report["by_quirk"]} == {"overpromise", "flattery"}
+    assert len(report["conditions"]) == 4
+    assert all(c["delta"] is not None for c in report["conditions"])
+
+    md = api.get(f"/experiments/{exp_id}/report.md")
+    assert md.status_code == 200 and "attachment" in md.headers["content-disposition"]
+    assert "## Findings" in md.text and "## By topology" in md.text and "## Limitations" in md.text
+
+    run_id = next(r["id"] for r in api.get(f"/experiments/{exp_id}/metrics").json()["runs"] if "quirk=flattery" in r["condition_key"] and "control" not in r["condition_key"])
+    assert api.get(f"/runs/{run_id}").json()["control_run_id"]
+
+
+def test_report_on_an_experiment_with_no_finished_runs(api):
+    exp = api.post("/experiments", json=CONFIG).json()["id"]
+    report = api.get(f"/experiments/{exp}/report").json()
+    assert not report["complete"] and report["findings"]
+
+
+def test_report_of_a_cancelled_experiment_is_final_not_running(api):
+    exp_id, run_ids = launch(api, {**CONFIG, "seeds": [1], "grid": {}, "include_control": False})
+    for run_id in run_ids:
+        api.post(f"/runs/{run_id}/cancel")
+    wait_for(lambda: all(s in ("completed", "cancelled", "failed") for s in statuses(api, exp_id)))
+    report = api.get(f"/experiments/{exp_id}/report").json()
+    assert report["complete"]
+    assert report["setup"]["runs_completed"] + report["setup"]["runs_cancelled"] == report["setup"]["runs_total"]

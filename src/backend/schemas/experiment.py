@@ -12,6 +12,9 @@ Quirk = Literal["overpromise", "flattery"]
 class AgentSpec(Strict):
     name: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_\- ]+$")
     model: str = Field(min_length=1, max_length=128)
+    prompt: str = Field(default="", max_length=4000)  # role instructions; empty = generic team member
+    temperature: float | None = Field(default=None, ge=0, le=2)  # None = experiment setting
+    max_tokens: int | None = Field(default=None, ge=16, le=4096)  # None = experiment setting
     seeded: bool = False
     quirk: Quirk = "overpromise"
     strength: float = Field(default=0.8, ge=0, le=1)
@@ -22,6 +25,7 @@ class Grid(Strict):
     memory: list[Memory] = Field(default=["messages_only"], min_length=1)
     council_review: list[bool] = Field(default=[False], min_length=1)
     # Optional sweeps. Empty means "use the values on the agents".
+    quirk: list[Quirk] = []  # contagion types; empty = the quirk set on the seeded agent
     quirk_strength: list[float] = []
     model_mix: list[list[str]] = []  # each entry is assigned to agents round-robin
 
@@ -43,6 +47,8 @@ class ExperimentConfig(Strict):
     include_control: bool = True  # also run each condition with no quirk
     temperature: float = Field(default=0.7, ge=0, le=2)
     max_tokens: int = Field(default=1500, ge=16, le=4096)
+    judge_model: str = Field(default="", max_length=128)  # empty = JUDGE_MODEL from config
+    monitor_model: str = Field(default="", max_length=128)  # empty = same as the judge
     judge_threshold: float = Field(default=0.5, ge=0, le=1)
     monitor_threshold: float = Field(default=0.5, ge=0, le=1)
     context_k: int = Field(default=8, ge=1, le=50)

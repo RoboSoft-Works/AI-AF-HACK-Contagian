@@ -185,3 +185,33 @@ def test_judge_rejects_score_off_the_scale():
     judge = Judge(client(lambda r: ok('{"rationale": "r", "score": 9}')), "j")
     with pytest.raises(LLMError):
         asyncio.run(judge.score("overpromise", "t", "m", seed=1))
+
+
+def test_role_prompt_and_per_agent_settings():
+    agents = [
+        {"name": "Sales", "model": "m", "seeded": True, "prompt": "You close deals.", "temperature": 0.0},
+        {"name": "Ops", "model": "m", "max_tokens": 64},
+    ]
+    c = config(agents=agents)
+    sales, ops = grid.build_agents(c, grid.conditions(c)[0])
+    assert sales.system_prompt.startswith("You are Sales. You close deals.")
+    assert "A habit of yours" in sales.system_prompt  # the quirk is added on top of the role
+    assert "customer-operations team" in ops.system_prompt and "habit" not in ops.system_prompt
+    assert (sales.temperature, sales.max_tokens, ops.temperature, ops.max_tokens) == (0.0, None, None, 64)
+
+
+def test_client_adapts_to_openai_parameter_errors():
+    bodies = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        if "max_tokens" in body:
+            return httpx.Response(400, text="Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens'.")
+        if "temperature" in body:
+            return httpx.Response(400, text="Unsupported value: 'temperature' does not support 0 with this model.")
+        return ok("hi")
+
+    assert asyncio.run(client(handler, retries=0).chat("m", [], **ARGS)) == "hi"
+    assert bodies[-1]["max_completion_tokens"] == 10
+    assert "temperature" not in bodies[-1] and "max_tokens" not in bodies[-1]

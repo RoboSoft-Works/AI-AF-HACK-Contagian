@@ -12,4 +12,6 @@ export MAX_CONCURRENT_LLM_CALLS="8"
 export MAX_CONCURRENT_RUNS="1"
 export LLM_TIMEOUT_SECONDS="180"
 export LLM_RETRIES="5"
+# Requests per minute across both servers. Set e.g. 10 on a free API tier; 0 = unlimited.
+export LLM_MAX_REQUESTS_PER_MINUTE="0"
 export GIT_COMMIT="unknown"
