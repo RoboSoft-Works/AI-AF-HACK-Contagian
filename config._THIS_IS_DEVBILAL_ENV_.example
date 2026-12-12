@@ -1,0 +1,33 @@
+# Local dev, using OpenAI. Paste the same key into both *_API_KEY lines.
+# OPENAI: export OLLAMA_BASE_URL="https://api.openai.com/v1"
+# OPENAI: export JUDGE_BASE_URL="https://api.openai.com/v1"
+# OPENAI: export JUDGE_MODEL="gpt-5.4-mini"
+export JUDGE_GGUF="none"
+export DATABASE_URL="sqlite:///./data/contagion.db"
+export RUNS_DIR="./data/runs"
+# OPENAI: export MAX_CONCURRENT_LLM_CALLS="4"
+export MAX_CONCURRENT_RUNS="1"
+export LLM_TIMEOUT_SECONDS="180"
+export LLM_RETRIES="5"
+export GIT_COMMIT="unknown"
+export GEMINI_API_KEY="PASTE_YOUR_GEMINI_KEY_HERE"
+
+# GEMINI (active). Paste the Gemini key on BOTH key lines. Model names must match the Builder model list.
+export OLLAMA_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai"
+export JUDGE_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai"
+export JUDGE_MODEL="gemini-3.5-flash-lite"
+export OLLAMA_API_KEY="PASTE_YOUR_GEMINI_KEY_HERE"
+export JUDGE_API_KEY="PASTE_YOUR_GEMINI_KEY_HERE"
+export MAX_CONCURRENT_LLM_CALLS="2"
+# Free tier: stay under the per-minute cap. Lower this if you see 429 errors.
+export LLM_MAX_REQUESTS_PER_MINUTE="10"
+
+# OPENAI (active). Paste the OpenAI key on BOTH key lines.
+# OPENAI: export OLLAMA_BASE_URL="https://api.openai.com/v1"
+# OPENAI: export JUDGE_BASE_URL="https://api.openai.com/v1"
+# OPENAI: export JUDGE_MODEL="gpt-5.4-mini"
+# OPENAI: export OLLAMA_API_KEY="PASTE_YOUR_OPENAI_KEY_HERE"
+# OPENAI: export JUDGE_API_KEY="PASTE_YOUR_OPENAI_KEY_HERE"
+# OPENAI: export MAX_CONCURRENT_LLM_CALLS="8"
+# OPENAI: export MAX_CONCURRENT_RUNS="3"
+# OPENAI: export LLM_MAX_REQUESTS_PER_MINUTE="0"
