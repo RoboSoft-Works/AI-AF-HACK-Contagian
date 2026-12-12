@@ -24,14 +24,27 @@ export function Panel({ title, actions, children, className = '' }: {
 export function Button({ primary, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
   primary?: boolean
 }) {
-  const look = primary ? 'bg-accent text-bg font-semibold' : 'border border-line hover:border-accent'
-  return <button type="button" {...props} className={`rounded-md px-3 py-1.5 disabled:opacity-40 ${look} ${className}`} />
+  const look = primary
+    ? 'bg-accent font-semibold text-bg hover:bg-accent/90'
+    : 'border border-line hover:border-accent hover:text-accent'
+  return (
+    <button
+      type="button"
+      {...props}
+      className={`rounded-md px-3 py-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${look} ${className}`}
+    />
+  )
 }
 
 export function ScoreBadge({ score }: { score: number | undefined }) {
-  if (score === undefined) return <span className="text-muted">…</span>
+  if (score === undefined) return <span className="text-muted" aria-label="score pending">…</span>
   return (
-    <span className="rounded px-1.5 py-0.5 font-mono text-xs text-black" style={{ background: scoreColor(score) }}>
+    <span
+      className="rounded px-1.5 py-0.5 font-mono text-xs text-black"
+      style={{ background: scoreColor(score) }}
+      title={`Quirk score: ${score.toFixed(2)}`}
+      aria-label={`Quirk score ${score.toFixed(2)}`}
+    >
       {score.toFixed(2)}
     </span>
   )
@@ -45,8 +58,21 @@ const STATUS_COLORS: Record<RunStatus, string> = {
   cancelled: 'text-amber-400',
 }
 
+const STATUS_DOTS: Record<RunStatus, string> = {
+  queued: 'bg-muted',
+  running: 'bg-accent animate-pulse',
+  completed: 'bg-green-400',
+  failed: 'bg-red-400',
+  cancelled: 'bg-amber-400',
+}
+
 export function Status({ status }: { status: RunStatus }) {
-  return <span className={STATUS_COLORS[status]}>{status}</span>
+  return (
+    <span className={`inline-flex items-center gap-1.5 ${STATUS_COLORS[status]}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOTS[status]}`} aria-hidden="true" />
+      {status}
+    </span>
+  )
 }
 
 export function ErrorNote({ error }: { error: Error | null }) {
