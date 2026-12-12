@@ -31,6 +31,12 @@ class AppConfigDEVNAQEEB(AppConfigCommon):
     DEBUG_MODE = True
 
 
+class AppConfigDEVBILAL(AppConfigCommon):
+    """File mode, local dev against hosted OpenAI-compatible APIs."""
+
+    DEBUG_MODE = True
+
+
 class AppConfigDEV01(AppConfigCommon):
     """OS mode, docker-compose dev (ENV_LABEL=DEV01)."""
 
