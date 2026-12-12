@@ -26,7 +26,7 @@ export function Navbar() {
       </a>
       <nav aria-label="Main" className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-3 md:px-6">
         <Link to="/" className="mr-4 flex items-center gap-2 font-semibold tracking-tight" aria-label="Contagion Lab home">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent/15 text-accent" aria-hidden="true">
+          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-azure/15 text-azure" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <circle cx="3" cy="8" r="2" fill="currentColor" />
               <circle cx="8" cy="3" r="2" fill="currentColor" />
