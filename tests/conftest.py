@@ -29,7 +29,7 @@ from tests import mock_llm  # noqa: E402
 
 @pytest.fixture
 def config(tmp_path):
-    """The app takes its config as a mapping, so tests never touch a developer's real one."""
+    """The app takes it's config as a mapping, so tests never touch a developer's real one."""
     return {
         **TEST_ENV,
         "DATABASE_URL": f"sqlite:///{(tmp_path / 'db.sqlite').as_posix()}",
